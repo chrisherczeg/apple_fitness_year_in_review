@@ -14,8 +14,10 @@ struct RecapView: UIViewRepresentable {
         configuration.setURLSchemeHandler(BundledSite(), forURLScheme: BundledSite.scheme)
         let content = configuration.userContentController
         content.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "victoryLap")
+        var classes = "'native'"
+        if #available(iOS 27, *) { classes += ", 'asks-history'" }
         content.addUserScript(WKUserScript(
-            source: "document.documentElement.classList.add('native')",
+            source: "document.documentElement.classList.add(\(classes))",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -23,6 +25,8 @@ struct RecapView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
+        // The page fills the screen and pads itself with env(safe-area-inset-*).
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         context.coordinator.webView = webView
         webView.load(URLRequest(url: BundledSite.home))
         return webView
@@ -46,6 +50,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             switch action {
             case "health":
                 return (try await health.read(), nil)
+            case "persona":
+                return (try await PersonaWriter.write(from: body["facts"] as? [String] ?? []), nil)
             case "share":
                 let cards = (body["cards"] as? [[String: String]] ?? []).compactMap { card in
                     card["png"].flatMap { Data(base64Encoded: $0) }.map { (name: card["name"] ?? "card.png", png: $0) }
