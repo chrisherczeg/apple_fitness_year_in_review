@@ -1,3 +1,4 @@
+import { comparePeers } from './peers.js';
 import { findStreaks } from './streaks.js';
 
 const stepType = 'HKQuantityTypeIdentifierStepCount';
@@ -8,7 +9,7 @@ const runType = 'HKWorkoutActivityTypeRunning';
 const walkType = 'HKWorkoutActivityTypeWalking';
 const mile = 1609.344;
 const attributes = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-const tagStart = /<(Record\b|WorkoutStatistics\b|WorkoutActivity\b|\/WorkoutActivity(?=[\s>])|Workout\b|\/Workout(?=[\s>])|!--|!\[CDATA\[)/g;
+const tagStart = /<(Me\b|Record\b|WorkoutStatistics\b|WorkoutActivity\b|\/WorkoutActivity(?=[\s>])|Workout\b|\/Workout(?=[\s>])|!--|!\[CDATA\[)/g;
 const tagBody = /(?:[^"'<>]|"[^"]*"|'[^']*')*>/y;
 
 function readAttributes(tag) {
@@ -60,6 +61,7 @@ export function createFitnessParser() {
   const distance = new Map();
   const flights = new Map();
   const workouts = [];
+  const profile = {};
   const interned = new Map();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -115,7 +117,13 @@ export function createFitnessParser() {
       }
       cursor += body.length;
 
-      if (kind === 'Record') {
+      if (kind === 'Me') {
+        const a = readAttributes(body);
+        const birth = /^\d{4}-\d{2}-\d{2}/.exec(a.HKCharacteristicTypeIdentifierDateOfBirth ?? '')?.[0];
+        const sex = { HKBiologicalSexMale: 'male', HKBiologicalSexFemale: 'female' }[a.HKCharacteristicTypeIdentifierBiologicalSex];
+        if (birth) profile.birth = birth;
+        if (sex) profile.sex = sex;
+      } else if (kind === 'Record') {
         if (workout || (!body.includes(stepType) && !body.includes(distanceType) && !body.includes(flightsType))) continue;
         const a = readAttributes(body);
         const start = localDate(a.startDate);
@@ -176,7 +184,7 @@ export function createFitnessParser() {
       addDaily(steps, days, 'steps');
       addDaily(distance, days, 'distance');
       addDaily(flights, days, 'flights');
-      return { days, workouts: deduplicateWorkouts(workouts) };
+      return { days, workouts: deduplicateWorkouts(workouts), profile };
     },
   };
 }
@@ -285,6 +293,7 @@ export function summarize(data, year) {
     weekdays,
     clock,
     compare: compare(data, year),
+    peers: comparePeers(data, year),
     streaks: findStreaks(data, year).slice(0, 2),
   };
 }

@@ -163,3 +163,23 @@ test('finds a weekday kept through ordinary weeks and stays quiet without one', 
   assert.deepEqual(findStreaks({ days: {}, workouts: [ride('2026-03-07')] }, '2026'), []);
   assert.deepEqual(findStreaks({ days: {}, workouts: [] }, '2026'), []);
 });
+
+test('compares weekly minutes with people of the same age and sex when the export has a birth date', () => {
+  const me = (birth, sex) => `<Me HKCharacteristicTypeIdentifierDateOfBirth="${birth}" HKCharacteristicTypeIdentifierBiologicalSex="${sex}"/>`;
+  const stroll = `<WorkoutStatistics type="${distance}" sum="1" unit="mi"/>`;
+  // Eight weeks of one 30 minute run a week, with a walk at 2 mph that does not count.
+  const weeks = Array.from({ length: 8 }, (_, i) => dayAfter('2026-01-01', i * 7 + 6)).map(date =>
+    workout('Running', '10:00', { date, miles: 3 }) + workout('Walking', '12:00', { date, extra: stroll })).join('');
+  const read = person => {
+    const parser = createFitnessParser();
+    parser.push(`<HealthData>${person}${sample(steps, 10, 'Watch', at('08:00'), at('08:10'))}${weeks}</HealthData>`);
+    return summarize(parser.finish(), year).peers;
+  };
+  const man = read(me('1990-06-01', 'HKBiologicalSexMale'));
+  assert.deepEqual([man.group, man.minutes], ['men 35–44', 30]);
+  assert.ok(man.percent > 0 && man.percent < 50 && man.typical > 30);
+  assert.equal(read(me('1950-01-01', 'HKBiologicalSexNotSet')).group, 'adults 75+');
+  assert.equal(read(me('', 'HKBiologicalSexMale')), undefined);
+  assert.equal(read(me('2012-01-01', 'HKBiologicalSexMale')), undefined);
+  assert.equal(read(''), undefined);
+});
