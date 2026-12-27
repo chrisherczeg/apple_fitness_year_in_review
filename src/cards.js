@@ -34,7 +34,14 @@ export const demoSummary = {
   weekdays: [38, 24, 36, 29, 31, 19, 37],
   clock: [0, 0, 0, 0, 0, 12, 48, 41, 19, 8, 5, 6, 9, 4, 3, 5, 11, 20, 14, 6, 2, 1, 0, 0],
   compare: { year: '2025', through: '-12-24', workouts: 214, previousWorkouts: 168, steps: 2845196, previousSteps: 2610044 },
+  peers: { group: 'women 35–44', minutes: 203, percent: 65, typical: 120 },
+  streaks: [{ unit: 'week', headline: ['EVERY', 'SATURDAY.'], label: 'SATURDAYS IN A ROW WITH A WORKOUT', length: 17, rate: 0.54, score: 3.6,
+    from: '2026-05-02', to: '2026-08-22', around: [1, 0, 0, 1, 1, 0, ...Array(17).fill(2), 0, 1, 0] }],
 };
+
+// A run inside one year shows its days, and a longer one shows its months and years.
+const period = (from, to) => [from, to].map(date => from.slice(0, 4) === to.slice(0, 4) ? shortDate(date)
+  : `${monthNames[Number(date.slice(5, 7)) - 1]} ’${date.slice(2, 4)}`).join(' – ');
 
 const spans = clock => {
   const between = (from, to) => total(clock.slice(from, to));
@@ -154,6 +161,15 @@ function funCards(s, room) {
   if (steps && s.bestStepDay >= 5000) {
     add(66, 'The big day', ['THE', 'BIG DAY.'], n(s.bestStepDay), `STEPS ON ${shortDate(s.bestStepDate)}`,
       [['YOUR AVERAGE DAY', n(s.steps / s.stepDays)], ['THAT DAY WAS', `${d(s.bestStepDay / (s.steps / s.stepDays))}× that`]]);
+  }
+  // Like the comparison with last year, this only shows up when it is good news.
+  if (s.workouts >= 20 && s.peers?.percent >= 50) {
+    add(45 + s.peers.percent / 2, 'People like you', ['AHEAD OF', 'THE PACK.'], `${s.peers.percent}%`, `OF US ${s.peers.group.toUpperCase()} EXERCISE LESS`,
+      [['YOUR AVERAGE WEEK', `${n(s.peers.minutes)} min`], ['THEIR TYPICAL WEEK', `${n(s.peers.typical)} min`]], { dots: s.peers.percent });
+  }
+  for (const [i, streak] of (s.streaks ?? []).entries()) {
+    add(60 + Math.min(45, streak.score * 5) - i * 15, i ? 'Another hidden streak' : 'Hidden streak', streak.headline, n(streak.length), streak.label,
+      [['WHEN', period(streak.from, streak.to)], ['OVERALL', `${Math.round(streak.rate * 100)}% of ${streak.unit}s`]], { squares: streak.around });
   }
   return found.sort((a, b) => b.score - a.score).slice(0, Math.min(maxFunCards, room)).map(({ card }) => card);
 }
@@ -282,6 +298,14 @@ export function renderCard(card, index, length, theme) {
     return `<rect x="${x.toFixed(1)}" y="${1400 - height}" width="${(slot * 0.62).toFixed(1)}" height="${height}" rx="${Math.min(7, height / 2)}" opacity="${count === most ? 1 : 0.38}"/>` +
       text(x.toFixed(1), 1438, 20, card.labels[i], 'font-weight="700"');
   }).join('');
+  // One square for each day, week or month: solid for the streak, faded for other hits, faint for misses.
+  const columns = card.squares?.length > 26 ? 26 : 13;
+  const pitch = 940 / columns;
+  const squares = (card.squares ?? []).map((level, i) =>
+    `<rect x="${(70 + (i % columns) * pitch).toFixed(1)}" y="${(1250 + Math.floor(i / columns) * pitch).toFixed(1)}" width="${(pitch * 0.84).toFixed(1)}" height="${(pitch * 0.84).toFixed(1)}" rx="${(pitch * 0.17).toFixed(1)}" opacity="${[0.13, 0.38, 1][level]}"/>`).join('');
+  // A hundred people, filled in for everyone who does less.
+  const dots = card.dots ? Array.from({ length: 100 }, (_, i) =>
+    `<circle cx="${(86 + Math.floor(i / 5) * 47.8).toFixed(1)}" cy="${1262 + (i % 5) * 42}" r="16" opacity="${i < card.dots ? 1 : 0.18}"/>`).join('') : '';
   const stats = card.stats.map(([label, value], i) => {
     const x = 70 + i * 487;
     return fit(x, 1550, 28, 440, label, 0.05, 700) + fit(x, 1630, 62, 440, value, 0, 800);
@@ -294,7 +318,7 @@ export function renderCard(card, index, length, theme) {
       ${text(122, 165, 38, 'VICTORY LAP', 'font-weight="800" letter-spacing="3"')}
       ${text(1010, 165, 38, card.year, 'font-weight="800" text-anchor="end" letter-spacing="3"')}
       <path d="M70 208H1010${card.stats.length ? 'M70 1490H1010' : ''}M70 1705H1010" fill="none" stroke="${ink}" stroke-width="2" opacity=".5"/>
-      ${body}${bars}${stats}
+      ${body}${bars}${squares}${dots}${stats}
       ${text(70, 1768, 29, 'FITNESS  /  YEAR IN REVIEW', 'font-weight="800" letter-spacing="2"')}
       ${text(1010, 1768, 29, `${String(index + 1).padStart(2, '0')} / ${String(length).padStart(2, '0')}`, 'font-weight="800" text-anchor="end"')}
     </g>

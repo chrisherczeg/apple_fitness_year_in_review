@@ -118,7 +118,7 @@ final class ConnectTests: XCTestCase {
         for (index, expected) in ["4 kinds of workout", "412.6 running miles", "functional strength training sessions",
                                   "181.4 walk workout miles", "2,845,196 steps taken", "11 days in your best streak",
                                   "of workouts in the morning", "more workouts than 2025", "the height of everest",
-                                  "121 days over 10,000 steps", "dawn patrol"].enumerated() {
+                                  "17 saturdays in a row with a workout", "dawn patrol"].enumerated() {
             swipe(app, to: expected)
             capture("sample \(index + 2)")
         }
@@ -142,7 +142,7 @@ final class ConnectTests: XCTestCase {
         for expected in ["4 kinds of workout", "412.6 running miles", "functional strength training sessions",
                          "181.4 walk workout miles", "2,845,196 steps taken", "11 days in your best streak",
                          "of workouts in the morning", "more workouts than 2025", "the height of everest",
-                         "121 days over 10,000 steps", "dawn patrol"] {
+                         "17 saturdays in a row with a workout", "dawn patrol"] {
             swipe(app, to: expected)
             guard let theme = themes[expected] else { continue }
             app.webViews.buttons["Themes"].tap()

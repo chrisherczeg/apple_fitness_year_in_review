@@ -4,6 +4,7 @@ import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
 import { createFitnessParser, summarize, yearsFor } from '../src/fitness.js';
 import { importFitness } from '../src/import.js';
 import { demoSummary, describeCard, makeCards, personaFacts, renderCard } from '../src/cards.js';
+import { findStreaks } from '../src/streaks.js';
 import { themes } from '../src/themes.js';
 
 const year = '2026';
@@ -134,4 +135,51 @@ test('every theme draws every card with readable text', () => {
     }
     cards.forEach((card, i) => assert.doesNotMatch(renderCard(card, i, cards.length, theme), /NaN|undefined/));
   }
+});
+
+const dayAfter = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+const daily = (start, steps) => Object.fromEntries(steps.map((count, i) => [dayAfter(start, i), { steps: count }]));
+
+test('finds a step streak that began the year before and names its dates', () => {
+  const days = daily('2025-10-01', [...Array(60).fill(4000), ...Array(80).fill(6000), ...Array(20).fill(2000)]);
+  const [streak] = findStreaks({ days, workouts: [] }, '2026');
+  assert.deepEqual([streak.label, streak.length, streak.from, streak.to], ['DAYS IN A ROW OVER 5,000 STEPS', 80, '2025-11-30', '2026-02-17']);
+  assert.equal(streak.around.filter(level => level === 2).length, 80);
+  assert.ok(findStreaks({ days, workouts: [] }, '2025').every(({ to }) => to <= '2025-12-31'));
+});
+
+test('a day that is not over adds to a streak but never breaks it', () => {
+  const length = steps => findStreaks({ days: daily('2026-01-01', steps), workouts: [] }, '2026').find(({ family }) => family === 'steps')?.length;
+  const start = [...Array(30).fill(1000), ...Array(20).fill(6000)];
+  assert.deepEqual([length(start), length([...start, 6000]), length([...start, 900]), length([...start, 900, 900])], [20, 21, 20, 20]);
+});
+
+test('finds a weekday kept through ordinary weeks and stays quiet without one', () => {
+  const ride = date => ({ type: 'HKWorkoutActivityTypeCycling', date, hour: 18, minutes: 40 });
+  const saturdays = Array.from({ length: 20 }, (_, i) => ride(dayAfter('2026-03-07', i * 7)));
+  const others = Array.from({ length: 12 }, (_, i) => ride(dayAfter('2025-06-04', i * 21)));
+  const found = findStreaks({ days: {}, workouts: [...others, ...saturdays] }, '2026').find(({ family }) => family === 'weekday');
+  assert.deepEqual([found.label, found.length, found.from, found.to], ['SATURDAYS IN A ROW WITH A WORKOUT', 20, '2026-03-07', '2026-07-18']);
+  assert.deepEqual(findStreaks({ days: {}, workouts: [ride('2026-03-07')] }, '2026'), []);
+  assert.deepEqual(findStreaks({ days: {}, workouts: [] }, '2026'), []);
+});
+
+test('compares weekly minutes with people of the same age and sex when the export has a birth date', () => {
+  const me = (birth, sex) => `<Me HKCharacteristicTypeIdentifierDateOfBirth="${birth}" HKCharacteristicTypeIdentifierBiologicalSex="${sex}"/>`;
+  const stroll = `<WorkoutStatistics type="${distance}" sum="1" unit="mi"/>`;
+  // Eight weeks of one 30 minute run a week, with a walk at 2 mph that does not count.
+  const weeks = Array.from({ length: 8 }, (_, i) => dayAfter('2026-01-01', i * 7 + 6)).map(date =>
+    workout('Running', '10:00', { date, miles: 3 }) + workout('Walking', '12:00', { date, extra: stroll })).join('');
+  const read = person => {
+    const parser = createFitnessParser();
+    parser.push(`<HealthData>${person}${sample(steps, 10, 'Watch', at('08:00'), at('08:10'))}${weeks}</HealthData>`);
+    return summarize(parser.finish(), year).peers;
+  };
+  const man = read(me('1990-06-01', 'HKBiologicalSexMale'));
+  assert.deepEqual([man.group, man.minutes], ['men 35–44', 30]);
+  assert.ok(man.percent > 0 && man.percent < 50 && man.typical > 30);
+  assert.equal(read(me('1950-01-01', 'HKBiologicalSexNotSet')).group, 'adults 75+');
+  assert.equal(read(me('', 'HKBiologicalSexMale')), undefined);
+  assert.equal(read(me('2012-01-01', 'HKBiologicalSexMale')), undefined);
+  assert.equal(read(''), undefined);
 });
