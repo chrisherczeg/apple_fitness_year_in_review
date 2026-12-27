@@ -1,3 +1,5 @@
+import { findStreaks } from './streaks.js';
+
 const stepType = 'HKQuantityTypeIdentifierStepCount';
 const distanceType = 'HKQuantityTypeIdentifierDistanceWalkingRunning';
 const flightsType = 'HKQuantityTypeIdentifierFlightsClimbed';
@@ -283,5 +285,6 @@ export function summarize(data, year) {
     weekdays,
     clock,
     compare: compare(data, year),
+    streaks: findStreaks(data, year).slice(0, 2),
   };
 }
